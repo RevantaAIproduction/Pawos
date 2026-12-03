@@ -35,9 +35,10 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Developers",
     links: [
       { href: "/docs", label: "Documentation" },
-      { href: "/docs/getting-started/four-ways-to-work#install-cli", label: "CLI Installation" },
+      { href: "/docs/getting-started/four-ways-to-work#install-cli", label: "Install the CLI" },
+      { href: "/docs/getting-started/four-ways-to-work", label: "Choose your workflow" },
       { href: "/docs/connectors/overview", label: "Integrations" },
-      { href: "/docs/coding/overview", label: "Technical Guides" },
+      { href: "/docs/coding/overview", label: "Coding & validation guides" },
     ],
   },
   {
@@ -45,18 +46,20 @@ const NAV_GROUPS: NavGroup[] = [
     links: [
       { href: "/about", label: "About PawOS" },
       { href: "/changelog", label: "Changelog" },
+      { href: "/faq", label: "FAQ" },
+      { href: "/docs", label: "Documentation" },
+      { href: "/support/contact", label: "Support & contact" },
       { href: "/careers", label: "Careers" },
-      { href: "/support/contact", label: "Contact" },
     ],
   },
 ];
 
 const SEARCH_INDEX = [
-  { title: "PawOS Home", url: "/", type: "Page", desc: "Explore PawOS Desktop, CLI, Web and real product workflows." },
+  { title: "PawOS Home", url: "/", type: "Page", desc: "Understand PawOS engineering workflows across Web, CLI and Desktop." },
   { title: "Product overview", url: "/", type: "Page", desc: "Explore PawOS Desktop, CLI, Web and real product workflows." },
-  { title: "Desktop", url: "/features/desktop-ai", type: "Product", desc: "Learn about the local PawOS desktop experience." },
+  { title: "Desktop", url: "/features/desktop-ai", type: "Product", desc: "Windows local development workflows and availability." },
   { title: "CLI guide", url: "/docs/getting-started/four-ways-to-work", type: "Documentation", desc: "Compare Web, Desktop and CLI workflows." },
-  { title: "Web", url: "/docs/getting-started/web-and-mobile", type: "Documentation", desc: "Learn about browser-based PawOS workflows." },
+  { title: "Web", url: "/docs/getting-started/web-and-mobile", type: "Documentation", desc: "Browser Chat and GitHub-connected Code workflows." },
   { title: "About PawOS", url: "/about", type: "Page", desc: "Why PawOS exists and what it is being built to do." },
   { title: "Careers", url: "/careers", type: "Page", desc: "Explore opportunities at Revanta AI." },
   { title: "Contact", url: "/support/contact", type: "Page", desc: "Contact the PawOS team for help or business questions." },

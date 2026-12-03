@@ -1,8 +1,8 @@
 export type FaqItem = { category: string; q: string; a: string };
 
 export const FAQ_ITEMS: FaqItem[] = [
-  { category: "Installation", q: "What platforms does PawOS support?", a: "PawOS Desktop is for Windows only and is installed from the Microsoft Store; it is not currently available for macOS or Linux. PawOS Web works in a browser on any computer or phone, and the PawOS CLI runs in a terminal with Node.js 20 or newer." },
-  { category: "Installation", q: "Do I need to install anything else first?", a: "PawOS Desktop is distributed as a Windows app. PawOS CLI requires Node.js 20 or newer. Web runs in a browser." },
+  { category: "Installation", q: "What platforms does PawOS support?", a: "PawOS Desktop is the Windows application and currently uses an early-access distribution process. PawOS Web runs in a supported browser on a computer or phone. PawOS CLI runs in a terminal and requires Node.js 20 or newer." },
+  { category: "Installation", q: "Do I need to install anything else first?", a: "Request Windows early access for PawOS Desktop and follow the instructions provided for the release available to your account. PawOS CLI requires Node.js 20 or newer. PawOS Web runs in a browser." },
   { category: "Billing", q: "Is there a free plan?", a: "Yes — Paw Go is free, with local runtime features and real AI for planning & analysis (Paw Flash); execution requires Paw Pro. See Pricing for the full tier ladder." },
   { category: "Billing", q: "How is Autonomous Work billed?", a: "Autonomous Work uses a prepaid balance separate from Paw Compute. Current top-up options and rates are shown in the billing screen. Enterprise usage has separate pass-through provider terms. Failed, cancelled or approval-denied runs are not charged under the current billing rules." },
   { category: "Billing", q: "How do I change my plan?", a: "Go, Pro and Pro Max plan changes are available through in-app billing. Team and Enterprise plans are arranged through sales." },
@@ -20,7 +20,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   { category: "Deployments", q: "Do I need to give PawOS my cloud credentials?", a: "Deployment workflows may use the provider credentials configured for the selected runtime. Check the provider's setup guide to see how access is handled." },
   { category: "Deployments", q: "What happens if a deploy breaks production?", a: "Health checks and rollback depend on the deployment provider and configured workflow. PawOS does not guarantee that every deployment can be rolled back automatically." },
   { category: "Updates", q: "How often does PawOS update?", a: "See the Changelog for the real, chronological history of what's shipped." },
-  { category: "Downloads", q: "Are public installers available yet?", a: "PawOS Desktop for Windows is available from the Microsoft Store. There is no macOS or Linux installer." },
+  { category: "Downloads", q: "Are public installers available yet?", a: "No. Public Desktop installers are not currently available. PawOS Desktop is a Windows application distributed through the current early-access process; use the Download page to check availability and request launch updates. PawOS Web runs in a browser, and PawOS CLI is installed separately. macOS and Linux Desktop installers are not currently available." },
   { category: "Licensing", q: "Is PawOS open source?", a: "See our Licensing and Third-Party Licenses pages for the current, accurate answer rather than an assumption either way." },
   { category: "Support", q: "How do I report a bug?", a: "Email support@revantaai.com with steps to reproduce — see the Support page." },
   { category: "Support", q: "How do I request a feature?", a: "Email support@revantaai.com — see the Support page." },

@@ -30,9 +30,10 @@ const GROUPS = [
     title: "Developers",
     links: [
       { href: "/docs", label: "Documentation" },
-      { href: "/docs/getting-started/four-ways-to-work#install-cli", label: "CLI Installation" },
+      { href: "/docs/getting-started/four-ways-to-work#install-cli", label: "Install the CLI" },
+      { href: "/docs/getting-started/four-ways-to-work", label: "Choose your workflow" },
       { href: "/docs/connectors/overview", label: "Integrations" },
-      { href: "/docs/coding/overview", label: "Technical Guides" },
+      { href: "/docs/coding/overview", label: "Coding & validation guides" },
     ],
   },
   {
@@ -40,8 +41,10 @@ const GROUPS = [
     links: [
       { href: "/about", label: "About PawOS" },
       { href: "/changelog", label: "Changelog" },
+      { href: "/faq", label: "FAQ" },
+      { href: "/docs", label: "Documentation" },
+      { href: "/support/contact", label: "Support & contact" },
       { href: "/careers", label: "Careers" },
-      { href: "/support/contact", label: "Contact" },
     ],
   },
   {
@@ -86,7 +89,7 @@ export function Footer() {
             <div>
               <p className="text-neutral-200 font-semibold text-base tracking-tight">PawOS</p>
               <p className="text-neutral-500">
-                An AI work environment by <span className="text-neutral-300">Revanta AI</span>.
+                AI engineering execution by <span className="text-neutral-300">Revanta AI</span>.
               </p>
             </div>
           </div>

@@ -5,7 +5,7 @@ import { Section } from "../../components/ui/Section";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Compare PawOS individual and organization plans, included Paw Compute, and additional usage terms.",
+  description: "Compare PawOS plans, included Paw Compute and organization options. Review the in-app billing screen for account-specific usage prices and limits.",
 };
 
 const COMPARISON_ROWS: { feature: string; go: string; pro: string; proMax: string; team: string; enterprise: string }[] = [
@@ -25,7 +25,7 @@ const COMPARISON_ROWS: { feature: string; go: string; pro: string; proMax: strin
 const FAQS = [
   {
     q: "How does Autonomous Ticket System billing work?",
-    a: "Autonomous Ticket System usage is paid from a prepaid balance separate from your subscription. The available top-up amounts and minimum, and the rate for a completed run, are shown in the billing screen and can depend on your account or organization. Enterprise usage is billed at pass-through provider rates under its organization terms. Review the displayed price before adding funds or starting paid work. Failed, cancelled or approval-denied runs are not charged under the current billing rules.",
+    a: "Ticket Balance is separate from your subscription and Paw Compute. A ticket needs at least $5 available to start; that amount is held while it runs. Completed tickets are charged by recorded change size: one file and up to 10 lines costs $1; up to 3 size units costs $5; 4–9 costs $7.50; 10–20 costs $10; 21–30 costs $15; 31–50 costs $20 plus $0.50 per unit above 30; above 50 costs $30 plus $0.50 per unit above 50. Size is the greater of files changed or ceiling(lines changed ÷ 100). If size evidence is unavailable, the standard $5 rate applies. Automatic retries cost $3 when started. Cancellation after execution starts costs up to $2.50; failed runs cost $0. A completed change may cost more than the initial $5 hold and leave a negative balance, which must be topped up before another ticket starts. Enterprise uses separate pass-through terms.",
   },
   {
     q: "How is usage measured?",
@@ -52,7 +52,7 @@ const FAQS = [
 export default function PricingPage() {
   return (
     <>
-      <Section id="individual-plans" title="Plans and pricing" subtitle="Start with Paw Go, compare the individual plans, or contact the team about Team and Enterprise." className="scroll-mt-24">
+      <Section id="individual-plans" title="Plans for individual developers and engineering teams" subtitle="Choose an individual plan or talk with the team about organization seats, shared usage and administration. Plan features and included usage are described below; account-specific rates and limits are confirmed in billing." className="scroll-mt-24">
         <PricingPlans />
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <Link href="/signup" className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-sm font-semibold text-black transition hover:bg-neutral-200">Get Started</Link>
@@ -89,21 +89,31 @@ export default function PricingPage() {
         </div>
       </Section>
 
-      <Section id="autonomous-engineering" eyebrow="Autonomous Ticket System" title="Understand usage before a run" className="border-t border-neutral-900 bg-neutral-900/30">
-        <div className="mx-auto mt-8 max-w-2xl space-y-4 text-neutral-400">
-          <p>
-            Autonomous Ticket System usage is billed from a <strong className="text-neutral-200">prepaid balance</strong> separate from your subscription. Top-up limits and run rates are account-controlled; the billing screen shows the current amounts for your account before you pay.
-          </p>
-          <ul className="space-y-2">
-            <li>• The billing screen shows the available top-up amounts and minimum for your account.</li>
-            <li>• Individual and Team run rates may follow configured volume tiers. Enterprise usage is billed at pass-through provider rates under its organization terms.</li>
-          </ul>
-          <ul className="space-y-2">
-            <li>• Check the current balance, run terms and any approval steps in the app before starting paid work.</li>
-            <li>• Under current billing rules, failed, cancelled or approval-denied runs are not charged.</li>
-            <li>• If your balance cannot cover a run, the app will ask you to add funds before proceeding.</li>
-            <li>• Purchase and usage history are fully visible in-app, with CSV export.</li>
-          </ul>
+      <Section id="autonomous-engineering" eyebrow="Autonomous Ticket System" title="Separate, evidence-based ticket pricing" className="border-t border-neutral-900 bg-neutral-900/30">
+        <div className="mx-auto mt-8 max-w-4xl space-y-6 text-neutral-400">
+          <p>Ticket Balance is a prepaid wallet, separate from your subscription and Paw Compute. A ticket requires at least <strong className="text-neutral-100">$5 available to start</strong>; that amount is held while work runs. The final completed-ticket charge is based on recorded change size.</p>
+          <div className="overflow-x-auto rounded-xl border border-neutral-800">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead><tr className="border-b border-neutral-800 text-left text-neutral-300"><th className="p-3">Change size</th><th className="p-3">Completed-ticket charge</th></tr></thead>
+              <tbody className="divide-y divide-neutral-800">
+                <tr><td className="p-3">1 file and up to 10 lines</td><td className="p-3 font-semibold text-white">$1.00</td></tr>
+                <tr><td className="p-3">Up to 3 size units</td><td className="p-3 font-semibold text-white">$5.00</td></tr>
+                <tr><td className="p-3">4–9 size units</td><td className="p-3 font-semibold text-white">$7.50</td></tr>
+                <tr><td className="p-3">10–20 size units</td><td className="p-3 font-semibold text-white">$10.00</td></tr>
+                <tr><td className="p-3">21–30 size units</td><td className="p-3 font-semibold text-white">$15.00</td></tr>
+                <tr><td className="p-3">31–50 size units</td><td className="p-3 font-semibold text-white">$20 + $0.50 per unit above 30</td></tr>
+                <tr><td className="p-3">Above 50 size units</td><td className="p-3 font-semibold text-white">$30 + $0.50 per unit above 50</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm">Size units = the greater of files changed or ceiling(lines changed ÷ 100). If change-size evidence is unavailable, the standard $5 rate applies.</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-neutral-800 p-4"><p className="font-semibold text-white">Automatic retry</p><p className="mt-1 text-sm">$3.00 when a retry starts</p></div>
+            <div className="rounded-xl border border-neutral-800 p-4"><p className="font-semibold text-white">Cancellation</p><p className="mt-1 text-sm">Up to $2.50 if execution has started</p></div>
+            <div className="rounded-xl border border-neutral-800 p-4"><p className="font-semibold text-white">Failure</p><p className="mt-1 text-sm">$0 ticket charge</p></div>
+          </div>
+          <p className="text-sm">A completed ticket may cost more than the initial $5 hold and can leave a negative balance. Another ticket cannot start until the balance is topped up. Current top-up minimum is $30; maximum is $20,000.</p>
+          <p className="text-xs text-neutral-500">These rates describe the individual/Team Ticket Balance model. Enterprise task usage follows separately agreed pass-through terms. Check the in-app billing screen before purchase or execution.</p>
         </div>
       </Section>
 
