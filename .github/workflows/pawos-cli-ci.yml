@@ -1,0 +1,54 @@
+name: PawOS CLI CI
+
+on:
+  push:
+    paths:
+      - "pawos-cli/**"
+      - ".github/workflows/pawos-cli-ci.yml"
+  pull_request:
+    paths:
+      - "pawos-cli/**"
+      - ".github/workflows/pawos-cli-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Windows x64
+            runner: windows-latest
+          - target: macOS ARM64
+            runner: macos-15
+          - target: macOS x64
+            runner: macos-15-intel
+          - target: Linux x64
+            runner: ubuntu-24.04
+          - target: Linux ARM64
+            runner: ubuntu-24.04-arm
+
+    defaults:
+      run:
+        working-directory: pawos-cli
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: pawos-cli/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm pack --dry-run
+      - name: Install package globally and smoke-test commands
+        run: |
+          npm install --global .
+          pawos --version
+          pawos --help

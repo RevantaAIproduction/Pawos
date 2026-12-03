@@ -19,7 +19,7 @@ export type ExecutionModeDescriptor = {
   description: string;
 };
 
-/** Matches today's actual default behavior (every destructive action waits for a human "yes") — selecting this mode changes nothing. */
+/** Auto is the default: Paw proceeds through ordinary local engineering work and pauses for sensitive or externally consequential actions. */
 export const DEFAULT_EXECUTION_MODE: ConversationExecutionMode = 'auto';
 
 export const EXECUTION_MODE_CATALOG: ExecutionModeDescriptor[] = [
@@ -39,6 +39,16 @@ export const EXECUTION_MODE_CATALOG: ExecutionModeDescriptor[] = [
  */
 export const EDIT_ACTION_TYPES: ActionRequest['type'][] = ['writeFile', 'applyCodeEdit'];
 
+/** Actions Auto must never silently approve: credentials, environment, destructive removal, installs, publication and production infrastructure. */
+export const AUTO_APPROVAL_EXCLUSIONS = new Set<ActionRequest['type']>([
+  'deletePath', 'writeEnvVar', 'setEnvironmentVariable', 'setPathEntry',
+  'requestCredentialAccess', 'requestAPIAccess', 'requestToolAccess', 'requestExternalSiteAccess',
+  'deployProject', 'runDeployScript', 'rollbackDeployment', 'promoteDeployment',
+  'gitCommit', 'gitCreateBranch', 'gitCheckout', 'gitRevertCommit',
+  'installTool', 'downloadSoftware', 'updateSoftware', 'uninstallSoftware', 'repairSoftware',
+  'connectDatabase', 'getBrowserCookies', 'reuseExistingBrowserSession', 'startCommunicationCapture',
+]);
+
 /**
  * Pure decision, called only for a request that has ALREADY been refused with
  * `reason: 'requires-confirmation'` by the real backend gate (DesktopExecutionEngine.execute()'s
@@ -55,6 +65,7 @@ export function shouldAutoConfirmAction(
 ): boolean {
   if (mode === 'bypass') return bypassPermissionsEnabled;
   if (mode === 'acceptEdits') return EDIT_ACTION_TYPES.includes(requestType);
+  if (mode === 'auto') return !AUTO_APPROVAL_EXCLUSIONS.has(requestType);
   return false;
 }
 

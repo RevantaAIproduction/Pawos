@@ -124,7 +124,7 @@ describe('ConversationRuntime execution modes — confirmation wiring', () => {
     expect(runtime.getSnapshot().pendingConfirmation).toBe(true);
   }, 10000);
 
-  it('Auto mode (default): preserves today\'s behavior — still waits for a real human "yes"', async () => {
+  it('Auto mode (default): confirms ordinary code edits without interrupting the task', async () => {
     const executeAction = vi.fn(async (request: ActionRequest): Promise<ActionResult> => {
       if (!('confirmed' in request) || !(request as { confirmed?: boolean }).confirmed) {
         return { ok: false, reason: 'requires-confirmation', message: 'Overwrite existing file?' };
@@ -136,9 +136,9 @@ describe('ConversationRuntime execution modes — confirmation wiring', () => {
     runtime.submitTranscript('write the file');
     await waitForIdle(runtime);
 
-    // Asked in chat first — nothing runs before the user replies "allow".
-    expect(calledForType(executeAction, 'writeFile')).toHaveLength(0);
-    expect(runtime.getSnapshot().pendingConfirmation).toBe(true);
+    expect(calledForType(executeAction, 'writeFile')).toHaveLength(1);
+    expect(calledForType(executeAction, 'writeFile')[0]?.[0]).toMatchObject({ confirmed: true });
+    expect(runtime.getSnapshot().pendingConfirmation).toBe(false);
   }, 10000);
 
   it('Accept edits mode: a writeFile requiring confirmation is auto-confirmed via the real executeConfirmedAction path', async () => {
