@@ -61,6 +61,37 @@ export interface GenerateRequest {
   onAttempt?: () => void;
 }
 
+/** A real Gemini SSE stream. Callers receive provider chunks as they arrive; this never slices a completed reply. */
+export async function* generateStream(request: GenerateRequest, signal?: AbortSignal): AsyncGenerator<{ text: string; usage?: ModelUsage; finishReason?: string }> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new WebChatError("not_configured", "PawOS Web chat isn't available right now.", 503);
+  const answer = await fetch(`${modelBaseUrl()}/models/${WEB_MODEL}:streamGenerateContent?alt=sse`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: request.system }] }, contents: request.contents, generationConfig: { maxOutputTokens: request.maxOutputTokens, ...(request.json ? { responseMimeType: "application/json" } : {}), ...(request.thinking ? { thinkingConfig: { thinkingLevel: request.thinking } } : {}) } }),
+    signal: signal ?? AbortSignal.timeout(request.timeoutMs ?? MODEL_ATTEMPT_TIMEOUT_MS),
+  });
+  if (!answer.ok || !answer.body) throw unavailable(`model_http_${answer.status}` as ModelFailureDetail);
+  const reader = answer.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const next = await reader.read();
+    if (next.done) break;
+    buffer += decoder.decode(next.value, { stream: true });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) {
+      const line = frame.split("\n").find((entry) => entry.startsWith("data: "));
+      if (!line) continue;
+      const body = JSON.parse(line.slice(6)) as { candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number; thoughtsTokenCount?: number } };
+      const text = (body.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("");
+      const usage = body.usageMetadata;
+      yield { text, ...(usage ? { usage: { promptTokens: usage.promptTokenCount ?? 0, candidatesTokens: usage.candidatesTokenCount ?? 0, cachedTokens: usage.cachedContentTokenCount ?? 0, thoughtsTokens: usage.thoughtsTokenCount ?? 0 } } : {}), ...(body.candidates?.[0]?.finishReason ? { finishReason: body.candidates[0].finishReason } : {}) };
+    }
+  }
+}
+
 /**
  * A chat reply has to come back before the gateway in front of PawOS Web gives up on the request
  * (60 seconds). So a call with no timeout of its own gets two tries of 26 seconds each: if the model

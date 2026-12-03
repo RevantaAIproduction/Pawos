@@ -16,6 +16,7 @@ type Row = Record<string, unknown>;
 
 export interface FakeUserState {
   subscription?: { active: boolean; tier: "pro" | "proMax"; proMaxVariant?: string | null; expiresAt?: string | null };
+  betaTier?: "pro" | "proMax" | null;
   buildStatus?: "none" | "active" | "expired" | "revoked";
   buildStartsAt?: string;
   buildEndsAt?: string;
@@ -212,6 +213,8 @@ export class FakeBackend {
         return ok(userId !== null && this.admins.has(userId));
       case "get_my_subscription":
         return ok(state.subscription ?? { active: false });
+      case "get_my_beta_entitlement":
+        return ok(state.betaTier ? [{ tier: state.betaTier, expires_at: "2099-01-01T00:00:00.000Z" }] : []);
       case "get_my_build_access":
         return ok({ status: state.buildStatus ?? "none", startsAt: state.buildStartsAt ?? null, endsAt: state.buildEndsAt ?? null });
       case "get_my_usage_summary":

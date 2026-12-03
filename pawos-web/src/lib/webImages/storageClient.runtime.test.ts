@@ -38,8 +38,45 @@ class NoRealtime {}
 const client = () =>
   createClient(base, "test-service-key", {
     auth: { autoRefreshToken: false, persistSession: false },
+    global: { fetch: mockFetch },
     realtime: { transport: NoRealtime as unknown as typeof WebSocket },
   });
+
+// Keep this an SDK runtime test, but intercept at the SDK's supported fetch boundary. A local
+// listening socket is not reliable in the restricted test runner and was making every request
+// fail before the assertions could observe it.
+async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+  const headers = new Headers(init?.headers ?? (typeof input === "object" && "headers" in input ? input.headers : undefined));
+  let status = 200;
+  let responseHeaders = new Headers({ "content-type": "application/json" });
+  let responseBody: BodyInit = "{}";
+  let settled = false;
+  const req = { method: init?.method ?? "GET", url: url.pathname + url.search, headers: Object.fromEntries(headers.entries()), body: typeof init?.body === "string" ? init.body : "" } as Seen;
+  seen.push(req);
+  const res = {
+    writeHead(code: number, values?: http.OutgoingHttpHeaders) {
+      status = code;
+      responseHeaders = new Headers(Object.entries(values ?? {}).map(([key, value]) => [key, String(value)]));
+    },
+    end(body?: string | Buffer) {
+      settled = true;
+      responseBody = body ?? "";
+    },
+  } as unknown as http.ServerResponse;
+  respond(req, res);
+  if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  if (!settled) {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, 600);
+      init?.signal?.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      }, { once: true });
+    });
+  }
+  return new Response(responseBody, { status, headers: responseHeaders });
+}
 const json = (res: http.ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEADLINE_ATTEMPTS, MIN_ATTEMPT_MS, MODEL_ATTEMPTS, MODEL_ATTEMPT_TIMEOUT_MS, RETRY_BASE_MS, RETRY_MAX_DELAY_MS, generate, modelClock, resetModelState } from "./model";
+import { DEADLINE_ATTEMPTS, MIN_ATTEMPT_MS, MODEL_ATTEMPTS, MODEL_ATTEMPT_TIMEOUT_MS, RETRY_BASE_MS, RETRY_MAX_DELAY_MS, generate, generateStream, modelClock, resetModelState } from "./model";
 
 /**
  * The model call behind a chat reply. It has to end — with a reply or with PawOS's own "try again" —
@@ -61,6 +61,22 @@ afterEach(() => {
 const logged = () => (console.error as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((call) => String(call[0]));
 
 describe("generate", () => {
+  it("streams real SSE chunks in provider order", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n'));
+        controller.enqueue(new TextEncoder().encode('data: {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"Paw"}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2}}\n\n'));
+        controller.close();
+      },
+    });
+    answers = [new Response(body, { status: 200 })];
+    const chunks = [] as string[];
+    let usage = 0;
+    for await (const chunk of generateStream(request)) { chunks.push(chunk.text); usage = chunk.usage?.candidatesTokens ?? usage; }
+    expect(chunks).toEqual(["Hello ", "Paw"]);
+    expect(usage).toBe(2);
+  });
+
   it("returns the model's reply from a single call when it answers", async () => {
     answers = [ok("Hi! How can I help?")];
     expect((await generate(request)).text).toBe("Hi! How can I help?");

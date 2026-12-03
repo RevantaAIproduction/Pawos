@@ -99,11 +99,12 @@ type OrganizationRow = { role: string; organizations: { id: string; name: string
 
 /** Resolves the account from an already-authenticated Supabase client. Exported for tests. */
 export async function resolveAccountContext(supabase: SupabaseClient, user: User): Promise<AccountContext> {
-  const [subscriptionResult, buildResult, membershipResult, override] = await Promise.all([
+  const [subscriptionResult, buildResult, membershipResult, override, betaResult] = await Promise.all([
     supabase.rpc("get_my_subscription"),
     supabase.rpc("get_my_build_access"),
     supabase.from("organization_members").select("role, organizations(id, name, tier)").eq("user_id", user.id).eq("status", "active"),
     testTierOverride(supabase, user),
+    supabase.rpc("get_my_beta_entitlement"),
   ]);
 
   const subscription = (subscriptionResult.data ?? null) as { active?: boolean; tier?: string; proMaxVariant?: string | null; expiresAt?: string | null } | null;
@@ -122,6 +123,10 @@ export async function resolveAccountContext(supabase: SupabaseClient, user: User
   for (const org of organizations) {
     if (TIER_RANK[org.tier] > TIER_RANK[tier]) tier = org.tier;
   }
+  // Temporary personal beta access can lift Go/Build, never replace a paid or org plan.
+  // The SECURITY DEFINER RPC returns only the authenticated user's current, unrevoked grant.
+  const betaGrant = !betaResult.error && Array.isArray(betaResult.data) ? betaResult.data[0] as { tier?: string } | undefined : undefined;
+  if (tier === "go" && (betaGrant?.tier === "pro" || betaGrant?.tier === "proMax")) tier = betaGrant.tier;
   // Internal test accounts: the override replaces the tier, as Desktop's baseTier() does.
   if (override) tier = override;
   // An active Build grant applies only to an account that would otherwise be on Paw Go — a paid

@@ -5,6 +5,7 @@ import { requireBuildAllowance, takeOrganizationTurn } from "../webChat/sharedUs
 import { changeModel, parseModelJson } from "../webCode/codeChange";
 import { WebCapabilityError, isWebUsageMetered, requireWebCapability, webUsageSourceFor } from "../webPolicy/webCapabilities";
 import { AGENT_SERVER_LIMITS, isAgentToolName, parseTurnRequest, toolArgs, type LocalTaskTurn, type ToolCall, type ToolResult, type WorkspaceInfo } from "./protocol";
+import { accountTimeZone, timeContext } from "../time/timezone";
 
 /**
  * The thinking half of a task done on the user's own computer (the PawOS CLI's local mode).
@@ -346,7 +347,7 @@ export async function agentTurn(account: AccountContext, rawBody: unknown, now: 
   let calls = 0;
   let reply;
   try {
-    reply = await model(`turn-${task.turns}`, { system: SYSTEM_PROMPT, contents: [{ role: "user", parts: [{ text: userTurn(task, mustFinish, known) }] }], maxOutputTokens: AGENT_TURN_OUTPUT_TOKENS, json: true, timeoutMs: AGENT_TURN_TIMEOUT_MS, thinking: "low", attempts: Math.min(TURN_PROVIDER_CALLS, callsLeft), onAttempt: () => void (calls += 1) });
+    reply = await model(`turn-${task.turns}`, { system: `${SYSTEM_PROMPT}\nCurrent user time context: ${JSON.stringify(timeContext(new Date(), accountTimeZone(account.user.user_metadata)))}.`, contents: [{ role: "user", parts: [{ text: userTurn(task, mustFinish, known) }] }], maxOutputTokens: AGENT_TURN_OUTPUT_TOKENS, json: true, timeoutMs: AGENT_TURN_TIMEOUT_MS, thinking: "low", attempts: Math.min(TURN_PROVIDER_CALLS, callsLeft), onAttempt: () => void (calls += 1) });
   } catch (error) {
     // The turn didn't happen. A start that never got its first step is forgotten, so it can be started again.
     task.turns -= 1;

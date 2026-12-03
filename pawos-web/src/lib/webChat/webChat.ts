@@ -14,11 +14,12 @@ import {
   type ExecutionSurface,
 } from "../webPolicy/webCapabilities";
 import { WebChatError } from "./errors";
-import { WEB_MODEL, generate, inputUpperBound, usageLimitMessage, type ModelContent, type ModelReply } from "./model";
+import { WEB_MODEL, generate, generateStream, inputUpperBound, usageLimitMessage, type ModelContent, type ModelReply } from "./model";
 import { recordBuildUsage, requireBuildAllowance, takeOrganizationTurn } from "./sharedUsage";
 import { attachmentsByMessage, loadAttachmentForSend, type WebChatAttachment } from "./uploads";
 import { requireCodeChangeAccess, requireCodeChanges } from "../webCode/repository";
 import { linkChangeToChat, runCodeChange, type CodeChangeView } from "../webCode/codeChange";
+import { accountTimeZone, timeContext } from "../time/timezone";
 
 export { WebChatError, type WebChatFailureCode } from "./errors";
 
@@ -245,8 +246,22 @@ function historyText(message: WebChatMessage): string {
   return photos.length > 0 ? `${message.content}\n\n${photos.join("\n")}` : message.content;
 }
 
-async function callModel(history: WebChatMessage[], content: string, image: InlineImage | null, maxOutputTokens: number): Promise<ModelReply> {
-  return generate({ system: SYSTEM_PROMPT, contents: chatContents(history, content, image), maxOutputTokens });
+async function callModel(account: AccountContext, history: WebChatMessage[], content: string, image: InlineImage | null, maxOutputTokens: number, onChunk?: (text: string) => void, signal?: AbortSignal): Promise<ModelReply> {
+  const context = timeContext(new Date(), accountTimeZone(account.user.user_metadata));
+  const clock = ` Current time context (use it for relative dates; do not claim a different current time): ${JSON.stringify(context)}. When scheduling or resolving a date, state the timezone and ask when the intended local time is ambiguous.`;
+  const request = { system: SYSTEM_PROMPT + clock, contents: chatContents(history, content, image), maxOutputTokens };
+  if (!onChunk) return generate(request);
+  let text = "";
+  let usage = { promptTokens: 0, candidatesTokens: 0, cachedTokens: 0, thoughtsTokens: 0 };
+  let finishReason: string | undefined;
+  for await (const chunk of generateStream(request, signal)) {
+    text += chunk.text;
+    if (chunk.text) onChunk(chunk.text);
+    if (chunk.usage) usage = chunk.usage;
+    finishReason = chunk.finishReason ?? finishReason;
+  }
+  if (!text.trim()) throw new WebChatError("model_unavailable", "Paw couldn't answer just now. Please try again.", 502);
+  return { text: text.trim(), usage, ...(finishReason ? { finishReason } : {}) };
 }
 
 function chatContents(history: WebChatMessage[], content: string, image: InlineImage | null): ModelContent[] {
@@ -299,6 +314,9 @@ export interface SendInput {
   imageId?: unknown;
   /** "codeChange": make the change in the selected GitHub repository and push it. Default: chat. */
   mode?: unknown;
+  /** Server-only callback used by the streaming transport; never supplied by a browser body. */
+  onChunk?: (text: string) => void;
+  signal?: AbortSignal;
 }
 
 const processingError = () => new WebChatError("processing", "Your message is still being answered.", 202);
@@ -446,7 +464,7 @@ export async function sendMessage(account: AccountContext, input: SendInput): Pr
       }
 
       // 4. The model.
-      const reply = await callModel(history, content, image ? { mimeType: image.attachment.mimeType, data: image.data } : null, maxOutputTokens);
+      const reply = await callModel(account, history, content, image ? { mimeType: image.attachment.mimeType, data: image.data } : null, maxOutputTokens, input.onChunk, input.signal);
       ({ text: replyText, requiresDesktop } = extractDesktopMarker(reply.text));
       if (!replyText) throw new WebChatError("model_unavailable", "Paw couldn't answer just now. Please try again.", 502);
       chatUsage = reply.usage;

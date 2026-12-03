@@ -11,6 +11,7 @@ import { changedLineCount, isEditablePath, normaliseRepoPath, suspiciousEdits, v
 import { GitHubError, type GitHubClient } from "./github";
 import { referencedPaths } from "./investigate";
 import { fromGitHubError, type SelectedRepository } from "./repository";
+import { accountTimeZone, timeContext } from "../time/timezone";
 
 /**
  * A code change made from PawOS Web — what actually happens, with nothing simulated:
@@ -263,8 +264,9 @@ const userTurn = (text: string): ModelContent[] => [{ role: "user", parts: [{ te
  */
 export function changeModel(account: AccountContext, metered: boolean, requestId: string) {
   return async (step: string, request: GenerateRequest): Promise<ModelReply> => {
-    if (metered) return meteredGenerate(account, { requestKey: `web-change:${requestId}:${step}`, category: CODE_CHANGE_USAGE_CATEGORY }, request);
-    const reply = await generate(request);
+    const timed = { ...request, system: `${request.system}\nCurrent user time context: ${JSON.stringify(timeContext(new Date(), accountTimeZone(account.user.user_metadata)))}. Use it for any date-sensitive work.` };
+    if (metered) return meteredGenerate(account, { requestKey: `web-change:${requestId}:${step}`, category: CODE_CHANGE_USAGE_CATEGORY }, timed);
+    const reply = await generate(timed);
     if (account.tier === "build") await recordBuildUsage(account, `web-change:${requestId}:${step}`, reply.usage);
     return reply;
   };

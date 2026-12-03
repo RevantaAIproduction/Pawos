@@ -145,6 +145,20 @@ describe("GET /api/web/capabilities", () => {
     state.session = state.backend.addUser("u2", { subscription: { active: false, tier: "pro" } });
     expect((await (await getCapabilities()).json()).limits.webMessageLimit).toBe(4);
   });
+
+  it("a live personal beta grant reaches the normal CLI capability API without replacing paid or org plans", async () => {
+    state.session = state.backend.addUser("beta1", { betaTier: "pro" });
+    const beta = await (await getCapabilities()).json();
+    expect(beta.plan.tier).toBe("pro");
+    expect(beta.capabilities.find((c: { id: string }) => c.id === "web.fileUpload").status).toBe("available");
+
+    state.backend.users.set("beta1", { betaTier: "pro", subscription: { active: true, tier: "proMax" } });
+    expect((await (await getCapabilities()).json()).plan.tier).toBe("proMax");
+
+    state.backend.users.set("beta1", { betaTier: "pro", subscription: { active: true, tier: "pro" } });
+    state.backend.tables.organization_members.push({ user_id: "beta1", organization_id: "org1", status: "active", role: "member", organizations: { id: "org1", name: "Team", tier: "team" } });
+    expect((await (await getCapabilities()).json()).plan.tier).toBe("team");
+  });
 });
 
 describe("Web and Desktop activity come from the same usage records", () => {

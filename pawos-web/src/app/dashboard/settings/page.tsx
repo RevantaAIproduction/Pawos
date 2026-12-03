@@ -8,6 +8,8 @@ import { PageHeader, Panel, Row, SectionLabel, formatDate, secondaryButton } fro
 import { SignOutButton } from "../SignOutButton";
 import { PublicProfileForm } from "./PublicProfileForm";
 import { DeleteAccountPanel } from "./DeleteAccountPanel";
+import { TimezoneSettings } from "./TimezoneSettings";
+import { accountTimeZone } from "../../../lib/time/timezone";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -81,6 +83,11 @@ export default async function DashboardSettingsPage() {
               </Row>
             )}
           </Panel>
+        </section>
+
+        <section aria-label="Timezone">
+          <SectionLabel>Timezone</SectionLabel>
+          <Panel><Row label="Local time" hint="Paw uses this timezone to interpret dates such as tomorrow and Monday."><TimezoneSettings saved={accountTimeZone(account.user.user_metadata) === "UTC" && !(account.user.user_metadata as Record<string, unknown>)?.timezone ? null : accountTimeZone(account.user.user_metadata)} /></Row></Panel>
         </section>
 
         <section aria-label="Desktop app">

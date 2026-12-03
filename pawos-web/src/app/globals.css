@@ -120,3 +120,4 @@ body {
   animation: paw-blink 4.5s ease-in-out infinite;
   transform-origin: center;
 }
+@import "katex/dist/katex.min.css";

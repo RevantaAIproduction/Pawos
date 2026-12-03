@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 import type { WebChatAllowance, WebChatMessage } from "../../lib/webChat/webChat";
-import { splitAttachment, splitMessage } from "../../lib/webChat/formatMessage";
+import { splitAttachment } from "../../lib/webChat/formatMessage";
 import { isImageFile, prepareImageForUpload } from "../../lib/webChat/imagePrep";
 import { classifySendResponse, newRequestId, processingPollDelayMs, readPendingSend, retryDelayMs, writePendingSend, type PendingSend } from "../../lib/webChat/pendingSend";
 import type { CodeChangeReadiness } from "../../lib/webCode/repository";
@@ -14,9 +18,10 @@ import { HandoffSheet } from "./HandoffSheet";
 import { ImageGeneratorSheet } from "./ImageGeneratorSheet";
 import { RepoPickerSheet } from "./RepoPickerSheet";
 import { RepoStatus } from "./RepoStatus";
+import { browserTimeZone, formatInTimeZone } from "../../lib/time/timezone";
 
 type Photo = { name: string; url: string };
-type LocalMessage = Pick<WebChatMessage, "role" | "content"> & { id: string; pending?: boolean; requiresDesktop?: boolean; photos?: Photo[]; surface?: "web" | "desktop" };
+type LocalMessage = Pick<WebChatMessage, "role" | "content"> & { id: string; createdAt?: string; pending?: boolean; requiresDesktop?: boolean; photos?: Photo[]; surface?: "web" | "desktop" };
 type Connection = "online" | "reconnecting" | "offline";
 /**
  * idle: nothing in flight · sending: waiting for the server · processing: the server has the
@@ -38,6 +43,7 @@ interface SendResponse {
   recovered?: boolean;
   requiresDesktop?: boolean;
   allowance?: WebChatAllowance;
+  status?: number;
 }
 
 const SEND_TIMEOUT_MS = 90_000;
@@ -56,6 +62,7 @@ function toLocal(message: WebChatMessage): LocalMessage {
     id: message.id,
     role: message.role,
     content: message.content,
+    createdAt: message.createdAt,
     requiresDesktop: message.requiresDesktop === true,
     surface: message.surface === "desktop" ? "desktop" : "web",
     photos: (message.attachments ?? []).map((photo) => ({ name: photo.name, url: uploadUrl(photo.id) })),
@@ -89,43 +96,47 @@ function CodeBlock({ language, text }: { language: string | null; text: string }
   );
 }
 
-const URL_PATTERN = /(https:\/\/[^\s<>()"']+[^\s<>()"'.,;:!?])/g;
-
-/** Text with its https links clickable (a pull request link, mostly). Still text — never HTML. */
-function LinkedText({ text }: { text: string }) {
-  const parts = text.split(URL_PATTERN);
+export function MessageBody({ content }: { content: string }) {
   return (
-    <>
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
-          <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="break-all text-sky-300 underline underline-offset-2 hover:text-sky-200">
-            {part}
-          </a>
-        ) : (
-          part
-        )
-      )}
-    </>
+    <div className="pawos-markdown min-w-0 break-words text-[15px] leading-relaxed text-neutral-200 md:text-sm">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+        components={{
+          h1: ({ children }) => <h1 className="my-4 text-2xl font-semibold text-neutral-100">{children}</h1>,
+          h2: ({ children }) => <h2 className="my-3 text-xl font-semibold text-neutral-100">{children}</h2>,
+          h3: ({ children }) => <h3 className="my-3 text-lg font-semibold text-neutral-100">{children}</h3>,
+          h4: ({ children }) => <h4 className="my-2 font-semibold text-neutral-100">{children}</h4>,
+          h5: ({ children }) => <h5 className="my-2 text-sm font-semibold text-neutral-100">{children}</h5>,
+          h6: ({ children }) => <h6 className="my-2 text-xs font-semibold text-neutral-300">{children}</h6>,
+          p: ({ children }) => <p className="my-2 whitespace-pre-wrap">{children}</p>,
+          ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-6">{children}</ul>,
+          ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-6">{children}</ol>,
+          li: ({ children }) => <li className="pl-1">{children}</li>,
+          blockquote: ({ children }) => <blockquote className="my-3 border-l-2 border-neutral-600 pl-4 text-neutral-400">{children}</blockquote>,
+          hr: () => <hr className="my-4 border-neutral-700" />,
+          a: ({ href, children }) => {
+            const safe = href && /^(https?:|mailto:|\/|#)/i.test(href) && !/^\/\//.test(href);
+            return safe ? <a href={href} target={/^https?:/i.test(href) ? "_blank" : undefined} rel={/^https?:/i.test(href) ? "noopener noreferrer" : undefined} className="break-all text-sky-300 underline underline-offset-2 hover:text-sky-200">{children}</a> : <>{children}</>;
+          },
+          table: ({ children }) => <div className="my-3 max-w-full overflow-x-auto rounded-lg border border-neutral-800"><table className="min-w-full border-collapse text-left">{children}</table></div>,
+          th: ({ children }) => <th className="border-b border-neutral-700 bg-neutral-900 px-3 py-2 font-semibold text-neutral-100">{children}</th>,
+          td: ({ children }) => <td className="border-b border-neutral-800 px-3 py-2 align-top">{children}</td>,
+          pre: ({ children }) => <>{children}</>,
+          code: ({ className, children }) => {
+            const text = String(children).replace(/\n$/, "");
+            const language = /language-([\w+#.-]+)/.exec(className ?? "")?.[1] ?? null;
+            return language || text.includes("\n") ? <CodeBlock language={language} text={text} /> : <code className="rounded bg-neutral-800 px-1.5 py-0.5 font-mono text-[0.9em] text-sky-200">{children}</code>;
+          },
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
   );
 }
 
-function MessageBody({ content }: { content: string }) {
-  return (
-    <>
-      {splitMessage(content).map((segment, index) =>
-        segment.kind === "code" ? (
-          <CodeBlock key={index} language={segment.language} text={segment.text} />
-        ) : (
-          <p key={index} className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-neutral-200 md:text-sm">
-            <LinkedText text={segment.text} />
-          </p>
-        )
-      )}
-    </>
-  );
-}
-
-function UserMessage({ message }: { message: LocalMessage }) {
+function UserMessage({ message, timeZone }: { message: LocalMessage; timeZone: string }) {
   const { text, attachmentName } = splitAttachment(message.content);
   return (
     <div className={`max-w-[85%] min-w-0 rounded-2xl bg-neutral-800 px-4 py-2.5 ${message.pending ? "opacity-70" : ""}`}>
@@ -137,6 +148,7 @@ function UserMessage({ message }: { message: LocalMessage }) {
       {attachmentName && <p className="mt-1.5 truncate rounded-md bg-neutral-900/70 px-2 py-1 text-xs text-neutral-300">Attached: {attachmentName}</p>}
       {message.pending && <p className="mt-1 text-right text-[11px] text-neutral-400">Sending…</p>}
       {message.surface === "desktop" && <p className="mt-1 text-right text-[11px] text-neutral-400">on PawOS Desktop</p>}
+      {message.createdAt && <p className="mt-1 text-right text-[11px] text-neutral-500">{formatInTimeZone(message.createdAt, timeZone)}</p>}
     </div>
   );
 }
@@ -203,6 +215,7 @@ export function WorkspaceChat({
   openPlan?: boolean;
 }) {
   const router = useRouter();
+  const [timeZone, setTimeZone] = useState("UTC");
   const [chatId, setChatId] = useState(initialChatId);
   const [messages, setMessages] = useState<LocalMessage[]>(() => initialMessages.map(toLocal));
   const [allowance, setAllowance] = useState(initialAllowance);
@@ -233,14 +246,43 @@ export function WorkspaceChat({
   const hiddenAtRef = useRef<number | null>(null);
   const photoBlobRef = useRef<Blob | null>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
+  /** The current response stream can be stopped without losing the rest of the conversation. */
+  const sendAbortRef = useRef<AbortController | null>(null);
+  const sendCancelledRef = useRef(false);
+  const nearBottomRef = useRef(true);
   const endRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
+    const updatePosition = () => {
+      nearBottomRef.current = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
+    };
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, { passive: true });
+    return () => window.removeEventListener("scroll", updatePosition);
+  }, []);
+
+  useEffect(() => {
+    // Do not pull someone reading an earlier message back to the composer while text streams.
+    if (nearBottomRef.current) endRef.current?.scrollIntoView({ block: "end" });
   }, [messages, phase]);
+
+  useEffect(() => {
+    const detect = async () => {
+      const response = await fetch("/api/account/timezone", { cache: "no-store" }).catch(() => null);
+      const data = response?.ok ? await response.json().catch(() => null) as { timezone?: string | null } | null : null;
+      setTimeZone(data?.timezone ?? browserTimeZone());
+    };
+    void detect();
+    const update = (event: Event) => {
+      const zone = (event as CustomEvent<unknown>).detail;
+      if (typeof zone === "string") setTimeZone(zone);
+    };
+    window.addEventListener("pawos:timezone", update);
+    return () => window.removeEventListener("pawos:timezone", update);
+  }, []);
 
   /** Replaces the thread with what the server has stored — the source of truth after a recovery. */
   const syncFromServer = useCallback(
@@ -269,6 +311,7 @@ export function WorkspaceChat({
     const entry = pendingRef.current;
     if (!entry || inFlightRef.current) return;
     inFlightRef.current = true;
+    sendCancelledRef.current = false;
     setPhase(entry.recoverOnly ? "processing" : "sending");
     const localId = `local-${entry.send.requestId}`;
 
@@ -295,17 +338,58 @@ export function WorkspaceChat({
           };
       status = null;
       data = {};
+      const abort = new AbortController();
+      sendAbortRef.current = abort;
+      const timeout = window.setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
       try {
+        const streamResponse = !entry.recoverOnly && entry.mode === "ask" ? await fetch("/api/web-chat/stream", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: abort.signal,
+        }) : null;
+        if (streamResponse) {
+          status = streamResponse.status;
+          const reader = streamResponse.body?.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let streamed = "";
+          const replyId = `${localId}-reply`;
+          while (reader) {
+            const next = await reader.read();
+            if (next.done) break;
+            buffer += decoder.decode(next.value, { stream: true });
+            const lines = buffer.split("\n"); buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              if (!line) continue;
+              const event = JSON.parse(line) as { type?: string; text?: string } & SendResponse;
+              if (event.type === "chunk" && event.text) {
+                streamed += event.text;
+                setPhase("processing");
+                setMessages((current) => current.some((message) => message.id === replyId) ? current.map((message) => message.id === replyId ? { ...message, content: streamed } : message) : [...current, { id: replyId, role: "assistant", content: streamed }]);
+              } else if (event.type === "complete" || event.type === "error") {
+                data = event;
+                if (typeof event.status === "number") status = event.status;
+              }
+            }
+          }
+        } else {
         const response = await fetch("/api/web-chat/messages", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+          signal: abort.signal,
         });
         status = response.status;
         data = (await response.json().catch(() => ({}))) as SendResponse;
+        }
       } catch {
-        status = null;
+        if (sendCancelledRef.current) {
+          status = 499;
+          data = { code: "cancelled", message: "Response stopped." };
+        } else {
+          status = null;
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        if (sendAbortRef.current === abort) sendAbortRef.current = null;
       }
       if (!aliveRef.current) return;
       outcome = classifySendResponse(status, data, entry.recoverOnly);
@@ -354,10 +438,19 @@ export function WorkspaceChat({
         await syncFromServer(data.chatId);
         return;
       }
-      setMessages((current) => [
-        ...current.map((message) => (message.id === localId ? { ...message, pending: false } : message)),
-        { id: `${localId}-reply`, role: "assistant", content: data.reply as string, requiresDesktop: data.requiresDesktop === true },
-      ]);
+      setMessages((current) => {
+        const replyId = `${localId}-reply`;
+        const hasStreamedReply = current.some((message) => message.id === replyId);
+        return [
+          ...current.map((message) => {
+            if (message.id === localId) return { ...message, pending: false };
+            // The persisted reply is authoritative: it may have stripped an internal handoff marker.
+            if (message.id === replyId) return { ...message, content: data.reply as string, requiresDesktop: data.requiresDesktop === true };
+            return message;
+          }),
+          ...(hasStreamedReply ? [] : [{ id: replyId, role: "assistant" as const, content: data.reply as string, requiresDesktop: data.requiresDesktop === true }]),
+        ];
+      });
       if (data.allowance) setAllowance(data.allowance);
       if (!chatIdRef.current) {
         chatIdRef.current = data.chatId;
@@ -371,7 +464,7 @@ export function WorkspaceChat({
     }
 
     // The server answered and did not store the message: nothing was stored, counted or charged.
-    setMessages((current) => current.filter((message) => message.id !== localId));
+    setMessages((current) => current.filter((message) => message.id !== localId && message.id !== `${localId}-reply`));
     setDraft(entry.send.content);
     if (outcome === "notReceived") {
       setNotice({
@@ -383,6 +476,12 @@ export function WorkspaceChat({
     if (data.code === "message_limit_reached") setAllowance((current) => ({ ...current, remaining: 0 }));
     setNotice({ text: data.message ?? "Something went wrong. Please try again.", upgrade: data.code === "message_limit_reached" || data.code === "usage_limit_reached" || data.code === "capability_locked" });
   }, [router, syncFromServer]);
+
+  const stopResponse = useCallback(() => {
+    if (!sendAbortRef.current) return;
+    sendCancelledRef.current = true;
+    sendAbortRef.current.abort();
+  }, []);
 
   // After a reload or a restored tab: ask the server whether the unanswered send arrived. Also keep
   // the open chat in step with the server when the page comes back from the background.
@@ -430,6 +529,7 @@ export function WorkspaceChat({
     return () => {
       aliveRef.current = false;
       uploadAbortRef.current?.abort();
+      sendAbortRef.current?.abort();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("pageshow", onPageShow);
@@ -681,10 +781,10 @@ export function WorkspaceChat({
           {messages.map((message) => (
             <li key={message.id} className={message.role === "user" ? "flex min-w-0 justify-end" : "min-w-0"}>
               {message.role === "user" ? (
-                <UserMessage message={message} />
+                <UserMessage message={message} timeZone={timeZone} />
               ) : (
                 <div className="min-w-0">
-                  <p className="mb-1 text-xs font-medium text-neutral-500">Paw{message.surface === "desktop" ? " · on PawOS Desktop" : ""}</p>
+                  <p className="mb-1 text-xs font-medium text-neutral-500">Paw{message.surface === "desktop" ? " · on PawOS Desktop" : ""}{message.createdAt ? ` · ${formatInTimeZone(message.createdAt, timeZone)}` : ""}</p>
                   <MessageBody content={message.content} />
                   {message.requiresDesktop && chatId && canHandoff && (
                     <button type="button" onClick={() => setHandoffOpen(true)} className={`${handoffButton} mt-3`}>
@@ -698,10 +798,19 @@ export function WorkspaceChat({
           ))}
           {(phase === "sending" || phase === "processing") && (
             <li>
-              <p className="mb-1 text-xs font-medium text-neutral-500">Paw</p>
-              <p className="text-sm text-neutral-500" role="status">
-                {connection === "reconnecting" ? "Reconnecting — your message is safe…" : phase === "processing" || changeMode ? (changeMode ? "Paw is changing your code — follow along in the plan…" : "Paw is still working on your reply…") : "Thinking…"}
-              </p>
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="mb-1 text-xs font-medium text-neutral-500">Paw</p>
+                  <p className="text-sm text-neutral-500" role="status">
+                    {connection === "reconnecting" ? "Reconnecting — your message is safe…" : phase === "processing" || changeMode ? (changeMode ? "Paw is changing your code — follow along in the plan…" : "Paw is responding…") : "Thinking…"}
+                  </p>
+                </div>
+                {!changeMode && (
+                  <button type="button" onClick={stopResponse} className="min-h-10 shrink-0 rounded-md border border-neutral-700 px-3 text-sm text-neutral-300 hover:border-neutral-500 hover:text-white md:min-h-8" aria-label="Stop response">
+                    Stop
+                  </button>
+                )}
+              </div>
             </li>
           )}
           <div ref={endRef} />
