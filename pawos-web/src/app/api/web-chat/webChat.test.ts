@@ -22,6 +22,7 @@ vi.mock("../../../lib/supabase/serviceClient", () => ({ createServiceClient: () 
 
 import { POST as send } from "./messages/route";
 import { GET as getChats } from "./chats/route";
+import { GET as getActivity } from "./requests/[requestId]/events/route";
 import { WEB_CHAT_FREE_MESSAGE_LIMIT } from "../../../lib/webChat/webChat";
 
 const HOST = "pawos.test";
@@ -81,6 +82,15 @@ describe("sign-in is required", () => {
 });
 
 describe("Paw Go: exactly four messages", () => {
+  it("records a durable timeline from request acceptance through persistence", async () => {
+    const requestId = "timeline-request-01";
+    expect((await send(post({ content: "show activity", requestId }))).status).toBe(200);
+    expect(state.backend.tables.web_chat_request_events.map((event) => event.stage)).toEqual(["accepted", "generating", "saving", "completed"]);
+    expect(state.backend.tables.web_chat_request_events.every((event) => event.request_id === requestId && event.user_id === "go-user")).toBe(true);
+    const activity = await getActivity(new Request(`https://${HOST}/api/web-chat/requests/${requestId}/events`), { params: Promise.resolve({ requestId }) });
+    expect(await activity.json()).toMatchObject({ ok: true, available: true, events: [{ stage: "accepted" }, { stage: "generating" }, { stage: "saving" }, { stage: "completed" }] });
+  });
+
   it("allows four, counts down, then refuses the fifth without calling the model", async () => {
     expect(WEB_CHAT_FREE_MESSAGE_LIMIT).toBe(4);
     let chatId: string | undefined;

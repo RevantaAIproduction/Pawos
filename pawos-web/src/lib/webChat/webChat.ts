@@ -204,6 +204,23 @@ export interface SendResult {
   change?: CodeChangeView | null;
 }
 
+export type WebChatActivityStage = "accepted" | "generating" | "saving" | "completed" | "failed";
+
+/**
+ * Timeline recording is deliberately best-effort: chat correctness continues to rely on the
+ * existing request ledger and exchange transaction, while a missing migration is shown as
+ * unavailable by the UI rather than inventing steps.
+ */
+async function recordActivity(account: AccountContext, requestId: string, stage: WebChatActivityStage, detail?: string): Promise<void> {
+  const { error } = await createServiceClient().from("web_chat_request_events").insert({
+    user_id: account.user.id,
+    request_id: requestId,
+    stage,
+    detail: detail ?? null,
+  });
+  if (error) console.error("[web-chat] could not record activity event:", stage);
+}
+
 /** The exchange already stored for a request id, if the account has one. */
 async function findStoredExchange(account: AccountContext, requestId: string): Promise<{ chatId: string; reply: string; requiresDesktop: boolean } | null> {
   const { data, error } = await account.supabase
@@ -417,6 +434,7 @@ export async function sendMessage(account: AccountContext, input: SendInput): Pr
     const stored = clientRequestId ? await findStoredExchange(account, clientRequestId) : null;
     return { chatId: claimed.chatId, reply: claimed.reply, allowance: await getAllowance(account), recovered: true, requiresDesktop: stored?.requiresDesktop ?? false };
   }
+  await recordActivity(account, requestId, "accepted");
 
   let reservationId: string | null = null;
   let chatUsage: ModelReply["usage"] | null = null;
@@ -463,7 +481,8 @@ export async function sendMessage(account: AccountContext, input: SendInput): Pr
         if (typeof reserved.maxOutputTokens === "number" && reserved.maxOutputTokens > 0) maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, reserved.maxOutputTokens);
       }
 
-      // 4. The model.
+      // 4. The model. This is a real provider transition, not a generated plan card.
+      await recordActivity(account, requestId, "generating");
       const reply = await callModel(account, history, content, image ? { mimeType: image.attachment.mimeType, data: image.data } : null, maxOutputTokens, input.onChunk, input.signal);
       ({ text: replyText, requiresDesktop } = extractDesktopMarker(reply.text));
       if (!replyText) throw new WebChatError("model_unavailable", "Paw couldn't answer just now. Please try again.", 502);
@@ -471,7 +490,8 @@ export async function sendMessage(account: AccountContext, input: SendInput): Pr
       if (account.tier === "build") await recordBuildUsage(account, `web-chat:${requestId}`, reply.usage);
     }
 
-    // 5. Store.
+    // 5. Store. Only record completion after this immutable exchange has been persisted.
+    await recordActivity(account, requestId, "saving");
     const stored = await service.rpc("web_chat_append_exchange", {
       p_user_id: account.user.id,
       p_chat_id: chatId,
@@ -517,8 +537,10 @@ export async function sendMessage(account: AccountContext, input: SendInput): Pr
       if (settled.error) console.error("[web-chat] settle_usage failed; the server will close the reservation.");
     }
 
+    await recordActivity(account, requestId, "completed");
     return { chatId: String(result.chatId), reply: replyText, allowance, recovered: false, requiresDesktop, change };
   } catch (error) {
+    await recordActivity(account, requestId, "failed");
     await release();
     await releaseClaim(error instanceof WebChatError ? error.code : "failed");
     if (error instanceof WebChatError) throw error;

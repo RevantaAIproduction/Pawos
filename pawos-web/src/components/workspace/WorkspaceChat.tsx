@@ -14,6 +14,7 @@ import { classifySendResponse, newRequestId, processingPollDelayMs, readPendingS
 import type { CodeChangeReadiness } from "../../lib/webCode/repository";
 import type { CodeChangeView } from "../../lib/webCode/codeChange";
 import { TaskPanel, useCodeChange } from "./TaskPanel";
+import { ChatActivityTimeline } from "./ChatActivityTimeline";
 import { HandoffSheet } from "./HandoffSheet";
 import { ImageGeneratorSheet } from "./ImageGeneratorSheet";
 import { RepoPickerSheet } from "./RepoPickerSheet";
@@ -238,6 +239,7 @@ export function WorkspaceChat({
   const [repoPickerOpen, setRepoPickerOpen] = useState(false);
   /** The server has confirmed it holds the pending message (it answered "processing"). */
   const [received, setReceived] = useState(false);
+  const [activityRequestId, setActivityRequestId] = useState<string | null>(null);
 
   const chatIdRef = useRef(initialChatId);
   const pendingRef = useRef<{ send: PendingSend; attachment: TextAttachment | null; imageId: string | null; mode: Mode; recoverOnly: boolean } | null>(null);
@@ -564,6 +566,7 @@ export function WorkspaceChat({
     const attachmentName = attachment?.name ?? photo?.name ?? null;
     const pending: PendingSend = { requestId: newRequestId(), chatId: chatIdRef.current, content, attachmentName };
     pendingRef.current = { send: pending, attachment, imageId: changeMode ? null : (photo?.id ?? null), mode, recoverOnly: false };
+    if (!changeMode) setActivityRequestId(pending.requestId);
     writePendingSend(window.sessionStorage, pending);
     if (changeMode) {
       // Opened now, from the tap on Send, so browsers (phones too) allow the new tab. It shows the
@@ -804,6 +807,7 @@ export function WorkspaceChat({
                   <p className="text-sm text-neutral-500" role="status">
                     {connection === "reconnecting" ? "Reconnecting — your message is safe…" : phase === "processing" || changeMode ? (changeMode ? "Paw is changing your code — follow along in the plan…" : "Paw is responding…") : "Thinking…"}
                   </p>
+                  {!changeMode && <ChatActivityTimeline requestId={activityRequestId} active />}
                 </div>
                 {!changeMode && (
                   <button type="button" onClick={stopResponse} className="min-h-10 shrink-0 rounded-md border border-neutral-700 px-3 text-sm text-neutral-300 hover:border-neutral-500 hover:text-white md:min-h-8" aria-label="Stop response">
