@@ -93,9 +93,18 @@ export function Footer() {
               </p>
             </div>
           </div>
-          <p className="text-neutral-600">
-            &copy; {new Date().getFullYear()} Revanta AI. All rights reserved.
-          </p>
+          <div className="flex flex-wrap items-center gap-6">
+            <a href="https://peerpush.com/p/pawos" aria-label="PawOS on PeerPush" className="block w-full max-w-[230px]">
+              <img
+                src="https://peerpush.com/p/pawos/badge.png?v=Live-0-0-0&d=4"
+                alt="PawOS on PeerPush"
+                className="block h-auto w-full"
+              />
+            </a>
+            <p className="text-neutral-600">
+              &copy; {new Date().getFullYear()} Revanta AI. All rights reserved.
+            </p>
+          </div>
         </div>
       </div>
     </footer>
