@@ -347,14 +347,29 @@ export function WorkspaceChat({
         const streamResponse = !entry.recoverOnly && entry.mode === "ask" ? await fetch("/api/web-chat/stream", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: abort.signal,
         }) : null;
-        if (streamResponse) {
+        const sendLegacy = async () => {
+          const response = await fetch("/api/web-chat/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: abort.signal,
+          });
+          status = response.status;
+          data = (await response.json().catch(() => ({}))) as SendResponse;
+        };
+        // A proxy, an older deployment, or a temporary route failure must not turn a valid
+        // message into a rejection. The legacy endpoint uses the same request id, so this is safe.
+        const streamed = streamResponse?.ok && streamResponse.body && streamResponse.headers.get("content-type")?.includes("application/x-ndjson");
+        if (streamed) {
           status = streamResponse.status;
-          const reader = streamResponse.body?.getReader();
+          const reader = streamResponse.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
-          let streamed = "";
+          let streamedText = "";
+          let sawChunk = false;
+          let terminal = false;
           const replyId = `${localId}-reply`;
-          while (reader) {
+          for (;;) {
             const next = await reader.read();
             if (next.done) break;
             buffer += decoder.decode(next.value, { stream: true });
@@ -363,24 +378,24 @@ export function WorkspaceChat({
               if (!line) continue;
               const event = JSON.parse(line) as { type?: string; text?: string } & SendResponse;
               if (event.type === "chunk" && event.text) {
-                streamed += event.text;
+                sawChunk = true;
+                streamedText += event.text;
                 setPhase("processing");
-                setMessages((current) => current.some((message) => message.id === replyId) ? current.map((message) => message.id === replyId ? { ...message, content: streamed } : message) : [...current, { id: replyId, role: "assistant", content: streamed }]);
+                setMessages((current) => current.some((message) => message.id === replyId) ? current.map((message) => message.id === replyId ? { ...message, content: streamedText } : message) : [...current, { id: replyId, role: "assistant", content: streamedText }]);
               } else if (event.type === "complete" || event.type === "error") {
+                terminal = true;
                 data = event;
                 if (typeof event.status === "number") status = event.status;
               }
             }
           }
+          // A stream that closes before its terminal event is ambiguous: recover with the same
+          // request id rather than wrongly putting the message back in the composer.
+          if (!terminal && sawChunk) status = null;
+          // If no NDJSON event made it through, gracefully use the established JSON route.
+          if (!terminal && !sawChunk) await sendLegacy();
         } else {
-        const response = await fetch("/api/web-chat/messages", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: abort.signal,
-        });
-        status = response.status;
-        data = (await response.json().catch(() => ({}))) as SendResponse;
+          await sendLegacy();
         }
       } catch {
         if (sendCancelledRef.current) {
